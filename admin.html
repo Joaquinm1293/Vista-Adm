@@ -9,15 +9,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
 <style>
   :root { --bg:#ECEFF1; --card:#FFFFFF; --ink:#18222D; --muted:#66727F; --line:#D8DDE2; --accent:#1F5F5B; --danger:#A32626; }
   body { background:var(--bg); color:var(--ink); font-family:'Figtree',system-ui,sans-serif; }
   .serif { font-family:'Newsreader',Georgia,serif; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
   .btn { background:var(--accent); color:#fff; border-radius:10px; padding:.65rem 1.1rem; font-weight:600; }
+  .btn.sm { padding:.4rem .8rem; font-size:.875rem; }
   .btn:disabled { opacity:.55; cursor:wait; }
   .link { color:var(--muted); font-size:.875rem; text-decoration:underline; text-underline-offset:3px; }
+  .link:disabled { opacity:.35; text-decoration:none; }
   .link.danger { color:var(--danger); }
   .field { width:100%; border:1px solid var(--line); border-radius:10px; padding:.65rem .8rem; background:#fff; }
   :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -26,7 +28,7 @@
 </head>
 <body class="min-h-screen">
 
-<!-- ====== PANTALLA DE INICIO DE SESIÓN ====== -->
+<!-- ====== INICIO DE SESIÓN ====== -->
 <section id="login-view" class="hidden min-h-screen flex items-center justify-center p-5">
   <div class="card w-full max-w-sm p-6">
     <h1 class="serif text-3xl font-medium mb-1">Panel privado</h1>
@@ -40,57 +42,79 @@
   </div>
 </section>
 
-<!-- ====== PANEL (solo con sesión) ====== -->
+<!-- ====== PANEL ====== -->
 <div id="panel-view" class="hidden">
   <header class="max-w-xl mx-auto px-5 pt-8 pb-6 flex items-center justify-between">
     <h1 class="serif text-3xl font-medium">Panel</h1>
     <button id="logout-btn" class="link">Cerrar sesión</button>
   </header>
+  <main class="max-w-xl mx-auto px-5 pb-20 space-y-8">
 
-  <main class="max-w-xl mx-auto px-5 pb-20">
-    <section class="card p-4 mb-10">
+    <section class="card p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold">Grupos</h2>
+        <button class="btn sm" data-a="gnew">+ Nuevo grupo</button>
+      </div>
+      <div id="groups" class="space-y-2"></div>
+      <p id="no-groups" class="hidden text-sm" style="color:var(--muted)">Todavía no hay grupos. Las fotos sin grupo aparecen sueltas en el inicio.</p>
+    </section>
+
+    <section class="card p-4">
       <h2 class="font-semibold mb-3">Nueva publicación</h2>
       <label class="block cursor-pointer">
-        <span id="pick-label" class="block text-center rounded-xl border border-dashed py-8 text-sm" style="border-color:var(--line);color:var(--muted)">Tocá para elegir una foto</span>
-        <img id="preview" alt="Vista previa" class="hidden w-full rounded-xl max-h-96 object-cover">
-        <input id="file" type="file" accept="image/*" class="hidden">
+        <span id="pick-label" class="block text-center rounded-xl border border-dashed py-8 text-sm" style="border-color:var(--line);color:var(--muted)">Tocá para elegir una o varias fotos</span>
+        <input id="file" type="file" accept="image/*" multiple class="hidden">
       </label>
-      <textarea id="caption" rows="3" maxlength="2000" class="field mt-3" placeholder="Escribí un comentario…"></textarea>
+      <div id="previews" class="grid grid-cols-3 gap-2 mt-3"></div>
+      <textarea id="caption" rows="3" maxlength="2000" class="field mt-3" placeholder="Comentario (si subís varias fotos, se aplica a todas)"></textarea>
+      <label class="block mt-3 text-sm">Grupo
+        <select id="group" class="field mt-1"></select>
+      </label>
       <div class="mt-3 flex items-center gap-3">
         <button id="publish" class="btn">Publicar</button>
         <span id="status" class="text-sm" style="color:var(--muted)"></span>
       </div>
     </section>
 
-    <h2 class="font-semibold mb-3">Publicaciones existentes</h2>
-    <div id="list" class="space-y-4"></div>
-    <p id="empty" class="hidden text-center py-10" style="color:var(--muted)">Todavía no hay publicaciones.</p>
+    <section>
+      <div class="flex items-center justify-between mb-3 gap-3">
+        <h2 class="font-semibold">Publicaciones</h2>
+        <select id="filter" class="field !w-auto !py-1.5 text-sm"></select>
+      </div>
+      <p id="order-hint" class="hidden text-sm mb-3" style="color:var(--muted)">Este es el orden de las hojas: la primera foto es la página 1. Usá Subir/Bajar para cambiarlo.</p>
+      <div id="list" class="space-y-4"></div>
+      <p id="empty" class="hidden text-center py-10" style="color:var(--muted)">No hay publicaciones acá.</p>
+    </section>
   </main>
+</div>
+
+<!-- ====== MODAL (editar grupo / foto) ====== -->
+<div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5" style="background:rgba(24,34,45,.55)">
+  <div class="card w-full max-w-sm p-5" role="dialog" aria-modal="true">
+    <h2 id="m-title" class="font-semibold text-lg mb-4"></h2>
+    <div id="m-body"></div>
+    <div class="mt-5 flex items-center justify-between">
+      <button id="m-cancel" class="link">Cancelar</button>
+      <button id="m-save" class="btn">Guardar</button>
+    </div>
+  </div>
 </div>
 
 <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg text-sm text-white max-w-[90vw] text-center" style="background:var(--ink)"></div>
 
 <script>
-/* =====================================================================
-   CONFIGURACIÓN — pegá acá tus datos de Supabase
-   (Project Settings → API → Project URL y anon public key)
-   Deben ser los MISMOS que en index.html.
-   ===================================================================== */
-const SUPABASE_URL      = 'https://hjpwgylfvtzhqiuwrlzq.supabase.co';  // ← PEGAR URL
-const SUPABASE_ANON_KEY = 'sb_publishable_8mM4QW0KOGCgXmXzMacrag_Lc7V-7dl';                      // ← PEGAR ANON KEY
-/* ===================================================================== */
-
-const BUCKET = 'post-images';
-const MAX_SIDE = 2000; // las fotos se reducen a este tamaño máximo antes de subir
-
+/* ===== CONFIGURACIÓN (ya cargada con tus datos de Supabase) ===== */
+const SUPABASE_URL      = 'https://hjpwgylfvtzhqiuwrlzq.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_8mM4QW0KOGCgXmXzMacrag_Lc7V-7dl';
+/* ================================================================ */
+const BUCKET = 'post-images', MAX_SIDE = 2000;
 const $ = (id) => document.getElementById(id);
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-let selectedFile = null;
-
-const esc = (s) => s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('es-AR', { day:'numeric', month:'long', year:'numeric' });
+const byPos = (a, b) => (a.sort_order - b.sort_order) || (new Date(a.created_at) - new Date(b.created_at));
+let groups = [], posts = [], files = [], toastTimer;
 
-let toastTimer;
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4000);
@@ -100,107 +124,194 @@ function toast(msg) {
 function showView(session) {
   $('login-view').classList.toggle('hidden', !!session);
   $('panel-view').classList.toggle('hidden', !session);
-  if (session) loadPosts();
+  if (session) loadAll();
 }
-sb.auth.onAuthStateChange((_evt, session) => showView(session));
+sb.auth.onAuthStateChange((_e, s) => showView(s));
 sb.auth.getSession().then(({ data }) => showView(data.session));
-
 $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('login-submit').click(); });
 $('login-submit').onclick = async () => {
-  const btn = $('login-submit'), err = $('login-error');
-  const email = $('email').value.trim(), password = $('password').value;
+  const btn = $('login-submit'), err = $('login-error'), email = $('email').value.trim(), password = $('password').value;
   err.classList.add('hidden');
   if (!email || !password) { err.textContent = 'Completá el correo y la contraseña.'; err.classList.remove('hidden'); return; }
   btn.disabled = true; btn.textContent = 'Entrando…';
   const { error } = await sb.auth.signInWithPassword({ email, password });
   btn.disabled = false; btn.textContent = 'Entrar';
   if (error) {
-    err.textContent = error.message.includes('Invalid login')
-      ? 'Correo o contraseña incorrectos.'
-      : 'No se pudo iniciar sesión. Revisá tu conexión e intentá de nuevo.';
+    err.textContent = error.message.includes('Invalid login') ? 'Correo o contraseña incorrectos.' : 'No se pudo iniciar sesión. Revisá tu conexión e intentá de nuevo.';
     err.classList.remove('hidden'); return;
   }
   $('password').value = '';
 };
-$('logout-btn').onclick = async () => { await sb.auth.signOut(); };
+$('logout-btn').onclick = () => sb.auth.signOut();
 
-/* ---------- Listado de publicaciones ---------- */
-async function loadPosts() {
-  const { data, error } = await sb.from('posts').select('*').order('created_at', { ascending: false });
-  if (error) { toast('No se pudieron cargar las publicaciones. Recargá la página.'); return; }
-  $('empty').classList.toggle('hidden', data.length > 0);
-  $('list').innerHTML = data.map((p) => `
-    <article class="card flex gap-4 p-3 items-start">
-      <img src="${esc(p.image_url)}" alt="" loading="lazy" class="w-24 h-24 object-cover rounded-lg shrink-0">
+/* ---------- Carga y dibujo ---------- */
+async function loadAll() {
+  const [g, p] = await Promise.all([
+    sb.from('groups').select('*').order('created_at', { ascending: false }),
+    sb.from('posts').select('*').order('created_at', { ascending: false })
+  ]);
+  if (g.error || p.error) { toast('No se pudo cargar. ¿Ejecutaste supabase_v2.sql? Si ya lo hiciste, recargá la página.'); return; }
+  groups = g.data; posts = p.data;
+  const opts = (sel) => `<option value="">Sin grupo</option>` + groups.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.title)}</option>`).join('');
+  const keep = $('group').value, f = $('filter').value || 'all';
+  $('group').innerHTML = opts(keep);
+  $('filter').innerHTML = `<option value="all">Todas</option><option value="none">Sin grupo</option>` + groups.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join('');
+  $('filter').value = f; if (!$('filter').value) $('filter').value = 'all';
+  renderGroups(); renderPosts();
+}
+function renderGroups() {
+  $('no-groups').classList.toggle('hidden', groups.length > 0);
+  $('groups').innerHTML = groups.map((g) => {
+    const n = posts.filter((p) => p.group_id === g.id).length;
+    return `<div class="flex items-center gap-3 border rounded-lg p-2.5" style="border-color:var(--line)">
+      <div class="min-w-0 flex-1"><p class="font-medium truncate">${esc(g.title)}</p>
+      <p class="text-xs" style="color:var(--muted)">${g.layout === 'book' ? 'Libro' : 'Álbum'} · ${n} ${n === 1 ? 'foto' : 'fotos'}</p></div>
+      <button class="link" data-a="gsee" data-id="${g.id}">Ver fotos</button>
+      <button class="link" data-a="gedit" data-id="${g.id}">Editar</button>
+      <button class="link danger" data-a="gdel" data-id="${g.id}">Eliminar</button></div>`;
+  }).join('');
+}
+const gname = (id) => id ? ((groups.find((g) => g.id === id) || {}).title || '') : 'Sin grupo';
+const visible = () => {
+  const f = $('filter').value;
+  if (f === 'none') return posts.filter((p) => !p.group_id);
+  if (f !== 'all') return posts.filter((p) => p.group_id === f).sort(byPos);
+  return posts;
+};
+function renderPosts() {
+  const list = visible(), inGroup = !['all', 'none'].includes($('filter').value);
+  $('empty').classList.toggle('hidden', list.length > 0);
+  $('order-hint').classList.toggle('hidden', !(inGroup && list.length > 1));
+  $('list').innerHTML = list.map((p, i) => `
+    <article class="card flex gap-3 p-3 items-start">
+      <img src="${esc(p.image_url)}" alt="" loading="lazy" class="w-20 h-20 object-cover rounded-lg shrink-0">
       <div class="min-w-0 flex-1">
-        <time class="text-sm" style="color:var(--muted)">${fmtDate(p.created_at)}</time>
-        <p class="text-sm mt-1 line-clamp-3 whitespace-pre-line">${esc(p.caption) || '<em style="color:var(--muted)">Sin comentario</em>'}</p>
-        <button class="link danger mt-2 del" data-id="${p.id}" data-url="${esc(p.image_url)}">Eliminar</button>
-      </div>
-    </article>`).join('');
+        <p class="text-xs" style="color:var(--muted)">${inGroup ? `Hoja ${i + 1} · ` : ''}${fmtDate(p.created_at)} · ${esc(gname(p.group_id))}</p>
+        <p class="text-sm mt-1 line-clamp-2 whitespace-pre-line">${esc(p.caption) || '<em style="color:var(--muted)">Sin comentario</em>'}</p>
+        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <button class="link" data-a="pedit" data-id="${p.id}">Editar</button>
+          <button class="link danger" data-a="pdel" data-id="${p.id}" data-url="${esc(p.image_url)}">Eliminar</button>
+          ${inGroup ? `<button class="link" data-a="up" data-id="${p.id}" ${i ? '' : 'disabled'}>↑ Subir</button>
+          <button class="link" data-a="down" data-id="${p.id}" ${i < list.length - 1 ? '' : 'disabled'}>↓ Bajar</button>` : ''}
+        </div></div></article>`).join('');
+}
+$('filter').onchange = renderPosts;
+
+/* ---------- Modal ---------- */
+function openModal(title, body, onSave) {
+  $('m-title').textContent = title; $('m-body').innerHTML = body; $('modal').classList.remove('hidden');
+  $('m-save').onclick = async () => {
+    $('m-save').disabled = true;
+    try { if ((await onSave()) !== false) $('modal').classList.add('hidden'); }
+    catch (e) { console.error(e); toast('No se pudo guardar. Revisá tu conexión y que tu sesión siga activa.'); }
+    $('m-save').disabled = false;
+  };
+}
+$('m-cancel').onclick = () => $('modal').classList.add('hidden');
+
+function groupModal(g) {
+  openModal(g ? 'Editar grupo' : 'Nuevo grupo', `
+    <input id="g-title" class="field" maxlength="80" placeholder="Título del grupo" value="${esc(g?.title)}">
+    <textarea id="g-desc" rows="2" class="field mt-3" placeholder="Descripción (opcional)">${esc(g?.description)}</textarea>
+    <label class="block mt-3 text-sm">Cómo se muestra
+      <select id="g-layout" class="field mt-1">
+        <option value="feed" ${g?.layout !== 'book' ? 'selected' : ''}>Álbum (fotos una debajo de otra)</option>
+        <option value="book" ${g?.layout === 'book' ? 'selected' : ''}>Libro (se pasan las hojas)</option>
+      </select></label>`, async () => {
+    const row = { title: $('g-title').value.trim(), description: $('g-desc').value.trim(), layout: $('g-layout').value };
+    if (!row.title) { toast('Escribí un título para el grupo.'); return false; }
+    const { error } = g ? await sb.from('groups').update(row).eq('id', g.id) : await sb.from('groups').insert(row);
+    if (error) throw error;
+    toast('Grupo guardado'); loadAll();
+  });
+}
+function postModal(p) {
+  openModal('Editar foto', `
+    <textarea id="p-caption" rows="4" maxlength="2000" class="field" placeholder="Comentario">${esc(p.caption)}</textarea>
+    <label class="block mt-3 text-sm">Grupo
+      <select id="p-group" class="field mt-1"><option value="">Sin grupo</option>${groups.map((x) => `<option value="${x.id}" ${x.id === p.group_id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>`, async () => {
+    const group_id = $('p-group').value || null, row = { caption: $('p-caption').value.trim(), group_id };
+    if (group_id !== p.group_id) row.sort_order = Date.now(); // al cambiar de grupo, queda como última hoja
+    const { error } = await sb.from('posts').update(row).eq('id', p.id);
+    if (error) throw error;
+    toast('Cambios guardados'); loadAll();
+  });
 }
 
-$('list').addEventListener('click', async (e) => {
-  const b = e.target.closest('.del'); if (!b) return;
-  if (!confirm('¿Eliminar esta publicación? No se puede deshacer.')) return;
-  b.disabled = true; b.textContent = 'Eliminando…';
-  try {
-    // Ruta del archivo dentro del bucket, sacada de la URL pública
-    const path = decodeURIComponent(b.dataset.url.split(`/${BUCKET}/`)[1].split('?')[0]);
-    const { error: e1 } = await sb.storage.from(BUCKET).remove([path]);
-    if (e1) throw e1;
-    const { error: e2 } = await sb.from('posts').delete().eq('id', b.dataset.id);
-    if (e2) throw e2;
-    toast('Publicación eliminada'); loadPosts();
-  } catch (err) {
-    console.error(err); b.disabled = false; b.textContent = 'Eliminar';
-    toast('No se pudo eliminar. Verificá que tu sesión siga activa y que el correo coincida con el del SQL.');
+/* ---------- Acciones de los botones ---------- */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const { a, id } = b.dataset, g = groups.find((x) => x.id === id), p = posts.find((x) => x.id === id);
+  if (a === 'gnew') groupModal(null);
+  if (a === 'gedit' && g) groupModal(g);
+  if (a === 'gsee') { $('filter').value = id; renderPosts(); $('filter').scrollIntoView({ behavior: 'smooth' }); }
+  if (a === 'pedit' && p) postModal(p);
+  if (a === 'gdel' && g) {
+    if (!confirm(`¿Eliminar el grupo "${g.title}"? Las fotos NO se borran: pasan a "Sin grupo".`)) return;
+    const { error } = await sb.from('groups').delete().eq('id', id);
+    if (error) toast('No se pudo eliminar el grupo.'); else { toast('Grupo eliminado'); loadAll(); }
+  }
+  if (a === 'pdel') {
+    if (!confirm('¿Eliminar esta foto? No se puede deshacer.')) return;
+    b.disabled = true; b.textContent = 'Eliminando…';
+    try {
+      const path = decodeURIComponent(b.dataset.url.split(`/${BUCKET}/`)[1].split('?')[0]);
+      const { error: e1 } = await sb.storage.from(BUCKET).remove([path]); if (e1) throw e1;
+      const { error: e2 } = await sb.from('posts').delete().eq('id', id); if (e2) throw e2;
+      toast('Foto eliminada'); loadAll();
+    } catch (err) { console.error(err); b.disabled = false; b.textContent = 'Eliminar'; toast('No se pudo eliminar. Verificá que tu sesión siga activa.'); }
+  }
+  if (a === 'up' || a === 'down') {
+    const list = visible().slice(), i = list.findIndex((x) => x.id === id), j = i + (a === 'up' ? -1 : 1);
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    const ups = list.map((x, k) => ({ id: x.id, v: (k + 1) * 1000 })).filter((u) => posts.find((x) => x.id === u.id).sort_order !== u.v);
+    const rs = await Promise.all(ups.map((u) => sb.from('posts').update({ sort_order: u.v }).eq('id', u.id)));
+    if (rs.some((r) => r.error)) toast('No se pudo cambiar el orden.'); else loadAll();
   }
 });
 
-/* ---------- Selección de foto y vista previa ---------- */
+/* ---------- Elegir fotos ---------- */
 $('file').addEventListener('change', (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  if (!f.type.startsWith('image/')) { toast('El archivo elegido no es una imagen.'); return; }
-  selectedFile = f;
-  $('preview').src = URL.createObjectURL(f);
-  $('preview').classList.remove('hidden'); $('pick-label').classList.add('hidden');
+  files = [...e.target.files].filter((f) => f.type.startsWith('image/'));
+  if (!files.length) { toast('Elegí al menos una imagen.'); return; }
+  $('pick-label').textContent = `${files.length} ${files.length === 1 ? 'foto elegida' : 'fotos elegidas'} · tocá para cambiar`;
+  $('previews').innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" alt="" class="w-full aspect-square object-cover rounded-lg">`).join('');
 });
-
-// Reduce fotos grandes del celular antes de subirlas (más rápido, mismo aspecto)
 async function shrink(file) {
   if (file.type === 'image/gif') return file;
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  const s = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
-  return blob || file;
+  return (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88))) || file;
 }
 
 /* ---------- Publicar ---------- */
 $('publish').onclick = async () => {
-  if (!selectedFile) { toast('Elegí una foto primero.'); return; }
-  const btn = $('publish'), st = $('status');
-  btn.disabled = true; st.textContent = 'Subiendo…';
+  if (!files.length) { toast('Elegí una foto primero.'); return; }
+  const btn = $('publish'), st = $('status'), caption = $('caption').value.trim(), group_id = $('group').value || null, base = Date.now();
+  btn.disabled = true; let done = 0;
   try {
-    const blob = await shrink(selectedFile);
-    const ext = blob.type === 'image/gif' ? 'gif' : 'jpg';
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error: upErr } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
-    if (upErr) throw upErr;
-    const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(path);
-    st.textContent = 'Guardando…';
-    const { error: dbErr } = await sb.from('posts').insert({ image_url: pub.publicUrl, caption: $('caption').value.trim() });
-    if (dbErr) { await sb.storage.from(BUCKET).remove([path]); throw dbErr; }
-    selectedFile = null; $('file').value = ''; $('caption').value = '';
-    $('preview').classList.add('hidden'); $('pick-label').classList.remove('hidden');
-    toast('Publicado'); loadPosts();
+    for (const [i, f] of files.entries()) {
+      st.textContent = `Subiendo foto ${i + 1} de ${files.length}…`;
+      const blob = await shrink(f), ext = blob.type === 'image/gif' ? 'gif' : 'jpg';
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: up } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
+      if (up) throw up;
+      const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(path);
+      const { error: db } = await sb.from('posts').insert({ image_url: pub.publicUrl, caption, group_id, sort_order: base + i });
+      if (db) { await sb.storage.from(BUCKET).remove([path]); throw db; }
+      done++;
+    }
+    toast(done === 1 ? 'Publicado' : `${done} fotos publicadas`);
   } catch (err) {
     console.error(err);
-    toast('No se pudo publicar. Revisá tu conexión y que tu correo sea el del administrador.');
-  } finally { btn.disabled = false; st.textContent = ''; }
+    toast(done ? `Se subieron ${done} de ${files.length}. Las demás fallaron: revisá tu conexión.` : 'No se pudo publicar. Revisá tu conexión y que ejecutaste supabase_v2.sql.');
+  } finally {
+    if (done) { files = []; $('file').value = ''; $('caption').value = ''; $('previews').innerHTML = ''; $('pick-label').textContent = 'Tocá para elegir una o varias fotos'; loadAll(); }
+    btn.disabled = false; st.textContent = '';
+  }
 };
 </script>
 </body>
